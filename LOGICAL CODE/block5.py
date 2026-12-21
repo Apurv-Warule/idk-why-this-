@@ -3,32 +3,41 @@ from helpers import products_in, on_hand_kg
 
 
 def space_check(warehouse, products, today, horizon=14):
-    """Walk forward day by day for ONE warehouse, counting ALL its products.
+    """Project each product's stock separately for ONE shared warehouse.
 
-    Arrivals use each product's predicted arrival_date (including early dates).
+    Receipts use predicted arrival_date, including early arrivals.
+    Demand is deducted only from the product that consumes it.
     Returns [(date, over_capacity_kg)].
     """
     items = products_in(warehouse, products)
-    stock_kg = sum(on_hand_kg(product) for product in items)
-    daily_pull_kg = sum(product["daily_demand_kg"] for product in items)
+    stock_by_part = {
+        product["part_id"]: on_hand_kg(product)
+        for product in items
+    }
     capacity_kg = warehouse["warehouse_cap_kg"]
     warnings = []
 
     for offset in range(horizon + 1):
         day = today + timedelta(days=offset)
 
-        arrivals_today_kg = sum(
-            arrival["qty_kg"]
-            for product in items
-            for arrival in product["arrivals"]
-            if arrival["arrival_date"] == day
-        )
-        stock_kg += arrivals_today_kg
+        for product in items:
+            part_id = product["part_id"]
+            stock_by_part[part_id] += sum(
+                arrival["qty_kg"]
+                for arrival in product["arrivals"]
+                if arrival["arrival_date"] == day
+            )
 
-        if stock_kg > capacity_kg:
-            warnings.append((day, stock_kg - capacity_kg))
+        total_stock_kg = sum(stock_by_part.values())
+        if total_stock_kg > capacity_kg:
+            warnings.append((day, total_stock_kg - capacity_kg))
 
-        # Consume the combined daily demand after checking today's receipts.
-        stock_kg = max(stock_kg - daily_pull_kg, 0)
+        # Each product's demand consumes only that product's own inventory.
+        for product in items:
+            part_id = product["part_id"]
+            stock_by_part[part_id] = max(
+                stock_by_part[part_id] - product["daily_demand_kg"],
+                0,
+            )
 
     return warnings
