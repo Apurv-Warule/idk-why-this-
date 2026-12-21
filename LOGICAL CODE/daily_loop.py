@@ -1,5 +1,14 @@
 from datetime import date, timedelta
+from pathlib import Path
+import sys
+
 import pandas as pd
+
+# Keep imports reliable when launched as:
+# python "LOGICAL CODE/daily_loop.py"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(1, str(PROJECT_ROOT))
 
 from helpers import on_hand_kg, incoming_kg, free_space_kg, headroom_kg
 from block1 import reorder_point
@@ -8,35 +17,56 @@ from block3 import factory_request
 from block4 import fefo_issue, write_off_expired
 from block5 import space_check
 from block6 import new_bins, use_reuse
+from receiving import receive_due_arrivals
 from spike_allocation import load_demand_history, calculate_limits, check_warehouse_capacity
 from state_builder import make_warehouses, make_products
 from forecast_bridge import build_forecasts
 from supply_profile import build_supply_profiles
 from model_output_v2 import get_delay_predictions
+from demand_model_output_v1 import get_demand_predictions
 
 
 def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
     """
-    factory_need_kg : {part_id: kg the factory wants today}
-    forecasts       : {part_id: {...}} from forecast_bridge (demand + delay models)
+    Run one inventory day.
+
+    Inbound receipts are processed before production. A due receipt moves from
+    arrivals into a dated FEFO batch, so it is no longer double-counted as inbound.
     """
-    warehouse_by_id = {warehouse["warehouse_id"]: warehouse for warehouse in warehouses}
+    warehouse_by_id = {
+        warehouse["warehouse_id"]: warehouse for warehouse in warehouses
+    }
     log = []
 
     for product in products:
         part_id = product["part_id"]
         forecast = forecasts[part_id]
 
+        # 0. Receive due orders before issuing material to the factory.
+        received = receive_due_arrivals(product, today)
+        for receipt in received:
+            expiry_note = (
+                " (expiry estimated; confirm supplier batch label)"
+                if receipt["expiry_estimated"]
+                else ""
+            )
+            log.append(
+                f"{part_id}: received {receipt['qty_kg']:.0f} kg "
+                f"as batch {receipt['batch_id']}{expiry_note}"
+            )
+
         dead = write_off_expired(product["batches"], today)
         if dead:
             log.append(f"{part_id}: wrote off expired {dead}")
 
+        # 6. Reuse eligible leftovers first.
         used_by_grade, need_kg = use_reuse(
             factory_need_kg.get(part_id, 0), bins[part_id]
         )
         if used_by_grade:
             log.append(f"{part_id}: reuse {used_by_grade}")
 
+        # 3 + 4. Ask the product's one warehouse, then issue FEFO batches.
         given_kg, shortfall_kg = factory_request(need_kg, product)
         if given_kg:
             picks, still_missing_kg = fefo_issue(
@@ -56,6 +86,7 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
                 f"{part_id}: SHORTFALL {shortfall_kg:.0f} kg -> urgent order"
             )
 
+        # 1. Reorder point, then 2. Order quantity.
         reorder_point_kg, safety_stock_kg = reorder_point(
             forecast["daily_demand_kg"],
             forecast["demand_std_kg"],
@@ -63,6 +94,7 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
             forecast["lead_time_std_days"],
         )
         position_kg = on_hand_kg(product) + incoming_kg(product)
+        warehouse = warehouse_by_id[product["warehouse_id"]]
         order_kg, note = order_quantity(
             position_kg,
             forecast["daily_demand_kg"],
@@ -71,15 +103,12 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
             reorder_point_kg,
             moq_kg=product["moq_kg"],
             pack_kg=product["pack_kg"],
-            free_space_kg=free_space_kg(
-                warehouse_by_id[product["warehouse_id"]], products
-            ),
+            free_space_kg=free_space_kg(warehouse, products),
             shelf_life_days=product["shelf_life_days"],
             total_limit_kg=product["total_limit_kg"],
-            headroom_kg=headroom_kg(
-                warehouse_by_id[product["warehouse_id"]], products
-            ),
+            headroom_kg=headroom_kg(warehouse, products),
         )
+
         spike_tag = (
             " [spike expected: reserve Y_kg=%.0f]" % product["Y_kg"]
             if forecast["spike_expected"]
@@ -91,14 +120,25 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
         )
 
         if order_kg:
+            arrival_lead_days = max(float(forecast["arrival_lead_days"]), 0.0)
+            arrival_date = today + timedelta(days=round(arrival_lead_days))
+
+            # Simulation fallback only: manufacturing date is unavailable at PO time.
+            # Start shelf life on order date (more conservative than starting it on arrival).
+            # Replace this estimated expiry with the supplier-confirmed expiry on receipt.
+            estimated_expiry = today + timedelta(days=product["shelf_life_days"])
+            batch_id = f"{part_id}-PO-{today:%Y%m%d}"
             product["arrivals"].append(
                 {
+                    "batch_id": batch_id,
                     "qty_kg": order_kg,
-                    "arrival_date": today
-                    + timedelta(days=round(forecast["arrival_lead_days"])),
+                    "arrival_date": arrival_date,
+                    "expiry": estimated_expiry,
+                    "expiry_estimated": True,
                 }
             )
 
+    # 5. Project shared warehouse occupancy using predicted receipt dates.
     for warehouse in warehouses:
         for day, over_kg in space_check(warehouse, products, today):
             log.append(
@@ -108,42 +148,70 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
     return log
 
 
-if __name__ == "__main__":
-    today = date(2026, 12, 21)
+def build_upcoming_demand_inputs(today, limits):
+    """Create one prediction row for each of the six master products."""
+    week_start = today - timedelta(days=today.weekday()) + timedelta(days=7)
+    upcoming = limits[
+        [
+            "stream_id",
+            "warehouse_id",
+            "warehouse_cap_kg",
+            "part_id",
+            "part_name",
+            "X_kg",
+        ]
+    ].copy()
+    upcoming = upcoming.rename(columns={"X_kg": "weekly_baseline_kg"})
+    upcoming["week_start"] = week_start.isoformat()
+    return upcoming
 
-    df = load_demand_history()
-    limits = calculate_limits(df)
+
+def main():
+    today = date.today()
+
+    # Demand CSV is the master for the six products and their three warehouses.
+    demand_history = load_demand_history(as_of=today)
+    limits = calculate_limits(demand_history)
+    print("=== X/Y allocation by warehouse (kg) ===")
     print(check_warehouse_capacity(limits).round(1).to_string(index=False), "\n")
 
-    supply_profiles = build_supply_profiles(pd.read_csv("data_v2.csv"))
+    # Use the trained demand model if demand_model_v1.joblib exists.
+    # If it is absent, the adapter explicitly falls back to weekly baseline X.
+    upcoming_inputs = build_upcoming_demand_inputs(today, limits)
+    demand_predictions = get_demand_predictions(upcoming_inputs)
+    methods = sorted(demand_predictions["forecast_method"].unique())
+    print("Demand forecast method:", ", ".join(methods))
+    if methods == ["baseline_fallback_missing_demand_model"]:
+        print(
+            "WARNING: demand_model_v1.joblib is missing. "
+            "Demand forecasts use baseline X and do not predict spikes.\n"
+        )
+
+    delay_csv = PROJECT_ROOT / "data_v2.csv"
+    if not delay_csv.exists():
+        raise FileNotFoundError(f"Supplier delay history not found: {delay_csv}")
+    supply_profiles = build_supply_profiles(pd.read_csv(delay_csv))
+
     warehouses = make_warehouses(limits)
     products = make_products(limits, supply_profiles)
 
-    # Demo stock only; replace with actual stock data before operational use.
+    # Demo stock only; replace with real batch-level stock before operational use.
     for product in products:
         product["batches"].append(
             {
-                "batch_id": product["part_id"] + "-B1",
+                "batch_id": product["part_id"] + "-DEMO-B1",
                 "qty_kg": round(product["X_kg"] * 0.9),
                 "expiry": today + timedelta(days=60),
+                "expiry_estimated": True,
             }
         )
     bins = {product["part_id"]: new_bins() for product in products}
 
-    # Stand-in demand forecasts; the demand model has not been supplied.
-    predictions_df = pd.DataFrame(
-        {
-            "part_id": limits["part_id"],
-            "predicted_weekly_demand_kg": limits["X_kg"]
-            * [1.0, 1.4, 1.0, 1.0, 1.0, 1.0],
-            "predicted_spike_flag": [0, 1, 0, 0, 0, 0],
-        }
-    )
     forecasts = build_forecasts(
         today,
         products,
         limits,
-        predictions_df,
+        demand_predictions,
         supply_profiles,
         get_delay_predictions,
         supplier_tier="Primary",
@@ -163,3 +231,7 @@ if __name__ == "__main__":
         today, warehouses, products, bins, factory_need_kg, forecasts
     ):
         print(line)
+
+
+if __name__ == "__main__":
+    main()
