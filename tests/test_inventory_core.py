@@ -18,6 +18,10 @@ from demand_model_output_v1 import get_demand_predictions
 import demand_model_output_v1 as demand_adapter
 from receiving import receive_due_arrivals
 from spike_allocation import load_demand_history, calculate_limits, check_warehouse_capacity
+from supply_profile import build_supply_profiles
+from state_builder import make_products
+from forecast_bridge import build_forecasts
+from model_output_v2 import get_delay_predictions
 
 
 class InventoryInterfaceTests(unittest.TestCase):
@@ -128,6 +132,34 @@ class InventoryInterfaceTests(unittest.TestCase):
         ]
         warnings = space_check(warehouse, products, today, horizon=1)
         self.assertEqual(warnings, [(tomorrow, 10)])
+
+    def test_saved_delay_model_forecasts_all_six_products(self):
+        today = date(2026, 12, 21)
+        history = load_demand_history(as_of=today)
+        limits = calculate_limits(history)
+        delay_history = pd.read_csv(ROOT / "data_v2.csv")
+        supply_profiles = build_supply_profiles(delay_history)
+        products = make_products(limits, supply_profiles)
+
+        demand_predictions = limits[["part_id", "X_kg"]].rename(
+            columns={"X_kg": "predicted_weekly_demand_kg"}
+        )
+        demand_predictions["predicted_spike_flag"] = 0
+
+        forecasts = build_forecasts(
+            today,
+            products,
+            limits,
+            demand_predictions,
+            supply_profiles,
+            get_delay_predictions,
+            supplier_tier="Primary",
+        )
+        self.assertEqual(set(forecasts), set(limits["part_id"]))
+        for forecast in forecasts.values():
+            self.assertTrue(pd.notna(forecast["lead_time_days"]))
+            self.assertTrue(pd.notna(forecast["arrival_lead_days"]))
+            self.assertTrue(pd.notna(forecast["lead_time_std_days"]))
 
     def test_demand_adapter_uses_explicit_baseline_fallback_without_artifact(self):
         original_path = demand_adapter.MODEL_PATH
