@@ -3,28 +3,32 @@ from datetime import timedelta
 
 def write_off_expired(batches, today):
     dead = []
-    for b in batches:
-        if b["expiry"] < today and b["qty"] > 0:
-            dead.append((b["id"], b["qty"]))
-            b["qty"] = 0
+    for batch in batches:
+        if batch["expiry"] < today and batch["qty_kg"] > 0:
+            dead.append((batch["batch_id"], batch["qty_kg"]))
+            batch["qty_kg"] = 0
     return dead
 
 
-def fefo_issue(batches, qty, today):
-    """Earliest expiry first. Returns (picks, still_missing)."""
+def fefo_issue(batches, qty_kg, today):
+    """Earliest expiry first. Returns (picks, still_missing_kg)."""
     write_off_expired(batches, today)
-    picks, left = [], qty
-    for b in sorted(batches, key=lambda b: b["expiry"]):
-        if left <= 0:
+    picks, left_kg = [], qty_kg
+    for batch in sorted(batches, key=lambda item: item["expiry"]):
+        if left_kg <= 0:
             break
-        take = min(b["qty"], left)
-        if take > 0:
-            b["qty"] -= take
-            left -= take
-            picks.append((b["id"], take))
-    return picks, left
+        take_kg = min(batch["qty_kg"], left_kg)
+        if take_kg > 0:
+            batch["qty_kg"] -= take_kg
+            left_kg -= take_kg
+            picks.append((batch["batch_id"], take_kg))
+    return picks, left_kg
 
 
 def at_risk(batches, today, within_days=5):
-    return [b["id"] for b in batches
-            if b["qty"] > 0 and today <= b["expiry"] <= today + timedelta(days=within_days)]
+    return [
+        batch["batch_id"]
+        for batch in batches
+        if batch["qty_kg"] > 0
+        and today <= batch["expiry"] <= today + timedelta(days=within_days)
+    ]
