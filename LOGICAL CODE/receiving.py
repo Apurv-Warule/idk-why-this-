@@ -18,7 +18,7 @@ def receive_due_arrivals(product, today):
 
     A receipt must carry an expiry date. This avoids silently making material
     available to FEFO when its real batch expiry is unknown.
-    Returns a list of (batch_id, received_qty_kg).
+    Returns a list of receipt dictionaries with batch ID, quantity and expiry provenance.
     """
     today = _as_date(today, "today")
     pending = []
@@ -51,15 +51,23 @@ def receive_due_arrivals(product, today):
             )
 
         expiry = _as_date(arrival["expiry"], "expiry")
+        expiry_estimated = bool(arrival.get("expiry_estimated", False))
         product["batches"].append(
             {
                 "batch_id": batch_id,
                 "qty_kg": qty_kg,
                 "expiry": expiry,
+                "expiry_estimated": expiry_estimated,
             }
         )
         existing_ids.add(batch_id)
-        received.append((batch_id, qty_kg))
+        received.append(
+            {
+                "batch_id": batch_id,
+                "qty_kg": qty_kg,
+                "expiry_estimated": expiry_estimated,
+            }
+        )
 
     # Remove only successfully received arrivals. Future arrivals remain inbound.
     product["arrivals"] = pending
