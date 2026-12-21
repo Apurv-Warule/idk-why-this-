@@ -10,18 +10,21 @@ def _as_date(value, field_name):
     try:
         return date.fromisoformat(str(value))
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"{field_name} must be a date or ISO YYYY-MM-DD string.") from exc
+        raise ValueError(
+            f"{field_name} must be a date or ISO YYYY-MM-DD string."
+        ) from exc
 
 
 def receive_due_arrivals(product, today):
     """Move arrivals due today or earlier into the product's batch list.
 
-    A receipt must carry an expiry date. This avoids silently making material
-    available to FEFO when its real batch expiry is unknown.
-    Returns a list of receipt dictionaries with batch ID, quantity and expiry provenance.
+    A receipt must carry an expiry date. All due arrivals are validated before
+    any mutation, preventing a partial receive from being counted twice.
+    Returns receipt dictionaries with batch ID, quantity and expiry provenance.
     """
     today = _as_date(today, "today")
     pending = []
+    prepared_batches = []
     received = []
     existing_ids = {batch["batch_id"] for batch in product["batches"]}
 
@@ -52,7 +55,7 @@ def receive_due_arrivals(product, today):
 
         expiry = _as_date(arrival["expiry"], "expiry")
         expiry_estimated = bool(arrival.get("expiry_estimated", False))
-        product["batches"].append(
+        prepared_batches.append(
             {
                 "batch_id": batch_id,
                 "qty_kg": qty_kg,
@@ -69,6 +72,7 @@ def receive_due_arrivals(product, today):
             }
         )
 
-    # Remove only successfully received arrivals. Future arrivals remain inbound.
+    # Commit the receipt only after every due arrival passes validation.
+    product["batches"].extend(prepared_batches)
     product["arrivals"] = pending
     return received
