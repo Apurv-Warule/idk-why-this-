@@ -1,77 +1,116 @@
+"""Demand forecast adapter.
+
+Uses demand_model_v1.joblib when the trained artifact is present. If it is absent,
+returns a clearly labelled baseline-only forecast from the supplied weekly baseline.
+The fallback is NOT an ML prediction and deliberately does not predict spikes.
+"""
 from pathlib import Path
-import joblib
+
 import pandas as pd
 
-# 1. Load the saved pipeline anchored to this script's folder
+
 BASE_DIR = Path(__file__).resolve().parent
-model_path = BASE_DIR / "demand_model_v1.joblib"
-_MODEL = joblib.load(model_path)
+MODEL_PATH = BASE_DIR / "demand_model_v1.joblib"
+_MODEL = None
+_MODEL_CHECKED = False
+
+
+def _load_model():
+    global _MODEL, _MODEL_CHECKED
+    if _MODEL_CHECKED:
+        return _MODEL
+
+    _MODEL_CHECKED = True
+    if not MODEL_PATH.exists():
+        _MODEL = None
+        return None
+
+    try:
+        import joblib
+        _MODEL = joblib.load(MODEL_PATH)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Could not load demand model at {MODEL_PATH}: {exc}"
+        ) from exc
+    return _MODEL
 
 
 def get_demand_predictions(
-    weeks_df: pd.DataFrame, spike_ratio_threshold: float = 1.20
+    weeks_df: pd.DataFrame,
+    spike_ratio_threshold: float = 1.20,
 ) -> pd.DataFrame:
-    out = weeks_df.copy()
+    """Return demand predictions keyed by part_id.
 
-    week_dt = pd.to_datetime(out["week_start"])
+    Required input columns match the master weekly demand data:
+    week_start, stream_id, warehouse_id, warehouse_cap_kg, part_id,
+    part_name, and weekly_baseline_kg.
+    """
+    required = {
+        "week_start",
+        "stream_id",
+        "warehouse_id",
+        "warehouse_cap_kg",
+        "part_id",
+        "part_name",
+        "weekly_baseline_kg",
+    }
+    missing = required.difference(weeks_df.columns)
+    if missing:
+        raise ValueError(f"Demand forecast input is missing: {sorted(missing)}")
+    if weeks_df.empty:
+        raise ValueError("Demand forecast input contains no products.")
+
+    out = weeks_df.copy()
+    week_dt = pd.to_datetime(out["week_start"], errors="raise")
     out["week_month"] = week_dt.dt.month
     out["week_of_year"] = week_dt.dt.isocalendar().week.astype(int)
     out["week_quarter"] = week_dt.dt.quarter
 
-    preds = _MODEL.predict(out)
-    out["predicted_weekly_demand_kg"] = preds.round(1)
+    model = _load_model()
+    if model is not None:
+        predicted = model.predict(out)
+        out["forecast_method"] = "trained_demand_model_v1"
+    else:
+        # Transparent degraded mode: use X (weekly baseline) as the demand estimate.
+        # This prevents fake ML predictions while allowing the inventory logic to run.
+        predicted = pd.to_numeric(out["weekly_baseline_kg"], errors="raise")
+        out["forecast_method"] = "baseline_fallback_missing_demand_model"
+
+    out["predicted_weekly_demand_kg"] = pd.Series(predicted, index=out.index).astype(float).round(1)
+    baseline = pd.to_numeric(out["weekly_baseline_kg"], errors="raise").replace(0, 1.0)
     out["predicted_ratio_to_baseline"] = (
-        out["predicted_weekly_demand_kg"] / out["weekly_baseline_kg"].replace(0, 1.0)
+        out["predicted_weekly_demand_kg"] / baseline
     ).round(2)
     out["predicted_spike_flag"] = (
         out["predicted_ratio_to_baseline"] >= spike_ratio_threshold
     ).astype(int)
-
     return out
 
 
 if __name__ == "__main__":
-    # 2. Sample upcoming weeks to test (matching weekly_chemical_demand_spikes.csv columns)
-    upcoming_weeks = pd.DataFrame([
-        {
-            "week_start": "2026-03-09",
-            "stream_id": "STREAM_1_RESIN",
-            "warehouse_id": "WH_BULK_RESIN",
-            "warehouse_cap_kg": 15000,
-            "part_id": "EPX_BASE_101",
-            "weekly_baseline_kg": 5800.0,
-        },
-        {
-            "week_start": "2026-10-12",
-            "stream_id": "STREAM_2_HARDENER",
-            "warehouse_id": "WH_HAZMAT_HARD",
-            "warehouse_cap_kg": 9000,
-            "part_id": "HRD_AMN_201",
-            "weekly_baseline_kg": 2100.0,
-        },
-        {
-            "week_start": "2026-07-13",
-            "stream_id": "STREAM_3_DILUENT",
-            "warehouse_id": "WH_SOLVENT_DIL",
-            "warehouse_cap_kg": 6000,
-            "part_id": "DIL_RCT_301",
-            "weekly_baseline_kg": 520.0,
-        },
-    ])
-
-    result_df = get_demand_predictions(upcoming_weeks)
-
-    print(
-        result_df[[
-            "week_start",
-            "warehouse_id",
-            "part_id",
-            "weekly_baseline_kg",
-            "predicted_weekly_demand_kg",
-            "predicted_ratio_to_baseline",
-            "predicted_spike_flag",
-        ]]
+    upcoming_weeks = pd.DataFrame(
+        [
+            {
+                "week_start": "2026-12-28",
+                "stream_id": "STREAM_1_RESIN",
+                "warehouse_id": "WH_BULK_RESIN",
+                "warehouse_cap_kg": 15000,
+                "part_id": "EPX_BASE_101",
+                "part_name": "Bisphenol-A Epoxy Base Resin",
+                "weekly_baseline_kg": 5000.0,
+            }
+        ]
     )
-
-    # Optional: export for another script to read
-    # result_df.to_csv(BASE_DIR / "demand_predictions.csv", index=False)
+    result_df = get_demand_predictions(upcoming_weeks)
+    print(
+        result_df[
+            [
+                "week_start",
+                "part_id",
+                "predicted_weekly_demand_kg",
+                "predicted_ratio_to_baseline",
+                "predicted_spike_flag",
+                "forecast_method",
+            ]
+        ]
+    )
