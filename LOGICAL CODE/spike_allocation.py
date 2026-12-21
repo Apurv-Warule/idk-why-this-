@@ -25,8 +25,13 @@ REQUIRED_COLUMNS = {
 }
 
 
-def load_demand_history(path=None):
-    """Load only the six-product master demand CSV."""
+def load_demand_history(path=None, as_of=None):
+    """Load completed weeks from only the six-product master demand CSV.
+
+    The current week and future weeks are excluded so partially observed or
+    simulated future rows cannot leak into historical X/Y calculations.
+    Pass as_of for deterministic backtests.
+    """
     csv_path = Path(path) if path is not None else DEFAULT_DEMAND_CSV
     if not csv_path.is_absolute():
         csv_path = (Path.cwd() / csv_path).resolve()
@@ -72,6 +77,12 @@ def load_demand_history(path=None):
     warehouse_capacities = df.groupby("warehouse_id")["warehouse_cap_kg"].nunique()
     if (warehouse_capacities != 1).any():
         raise ValueError("A warehouse has inconsistent capacity values.")
+
+    as_of_date = pd.Timestamp(as_of).normalize() if as_of is not None else pd.Timestamp.today().normalize()
+    current_week_start = as_of_date - pd.Timedelta(days=as_of_date.weekday())
+    df = df[df["week_start"] < current_week_start].copy()
+    if df.empty:
+        raise ValueError("No completed demand weeks exist before the as-of date.")
 
     # This project is intentionally scoped to six products and three warehouses.
     if df["part_id"].nunique() != 6 or df["warehouse_id"].nunique() != 3:
