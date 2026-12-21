@@ -25,10 +25,10 @@ The demand loader excludes the current incomplete week and future weeks from his
 
 ## Run the core regression tests
 
-Install pandas, then run from the repository root:
+Install the pinned runtime dependencies, then run from the repository root:
 
 ```bash
-python -m pip install pandas
+python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
@@ -36,12 +36,13 @@ GitHub Actions runs the same test suite on pushes and pull requests to `main`.
 
 ## Run the daily prototype
 
-The daily loop also needs pandas, numpy, joblib, and scikit-learn compatible with the saved delay-model artifact:
+The daily loop uses the same dependencies from `requirements.txt`:
 
 ```bash
-python -m pip install pandas numpy joblib scikit-learn==1.9.1
 python "LOGICAL CODE/daily_loop.py"
 ```
+
+The delay model was serialized with scikit-learn 1.9.1. The adapter checks this exact version before loading the artifact.
 
 The daily loop uses demo stock quantities. Replace these with real batch-level inventory before operational use.
 
