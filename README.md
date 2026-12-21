@@ -39,7 +39,7 @@ GitHub Actions runs the same test suite on pushes and pull requests to `main`.
 The daily loop also needs pandas, numpy, joblib, and scikit-learn compatible with the saved delay-model artifact:
 
 ```bash
-python -m pip install pandas numpy joblib scikit-learn
+python -m pip install pandas numpy joblib scikit-learn==1.9.1
 python "LOGICAL CODE/daily_loop.py"
 ```
 
