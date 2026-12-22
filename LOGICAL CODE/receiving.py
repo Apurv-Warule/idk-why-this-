@@ -90,3 +90,31 @@ def receive_due_arrivals(product, today):
     product["batches"].extend(prepared_batches)
     product["arrivals"] = pending
     return received
+
+def record_actual_arrival(product, batch_id, actual_arrival_date):
+    """Record the physical arrival event for one open purchase order.
+
+    This updates the inbound record only; call receive_due_arrivals afterward
+    to validate expiry and move the material into FEFO on-hand batches.
+    """
+    actual_date = _as_date(actual_arrival_date, "actual_arrival_date")
+    matches = [
+        arrival
+        for arrival in product["arrivals"]
+        if arrival.get("batch_id") == batch_id
+    ]
+    if len(matches) != 1:
+        raise ValueError(
+            f"Expected one open arrival with batch_id {batch_id!r}; "
+            f"found {len(matches)}."
+        )
+
+    arrival = matches[0]
+    if arrival.get("actual_arrival_date") is not None:
+        raise ValueError(
+            f"Actual arrival date is already recorded for {batch_id!r}."
+        )
+
+    arrival["actual_arrival_date"] = actual_date
+    arrival["receipt_status"] = "physically_arrived"
+    return arrival
