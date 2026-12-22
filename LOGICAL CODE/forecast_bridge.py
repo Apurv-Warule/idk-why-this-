@@ -1,11 +1,9 @@
 """
 Combines demand forecasts and supplier-delay estimates.
 
-Signed empirical delay percentiles define two alternative arrival scenarios:
-- P10: early-arrival scenario for warehouse capacity.
-- P90: late-arrival scenario for stock availability.
-
-Fractional days and negative delay values are preserved in the forecast values.
+The model-related quantities retain their exact names: delay_p10 and delay_p90.
+The arrival lead values are derived by adding each signed delay percentile to
+the expected lead time. Fractional and negative delay values are preserved.
 """
 import math
 import pandas as pd
@@ -14,11 +12,7 @@ from id_alignment import UNKNOWN_WAREHOUSE
 
 def build_forecasts(today, products, limits, demand_predictions_df,
                     supply_profiles, get_delay_predictions, supplier_tier="Primary"):
-    """
-    demand_predictions_df : output of get_demand_predictions(), one row per part_id
-    get_delay_predictions : the point-delay predictor
-    supplier_tier         : selected supplier tier ("Primary" or "Backup")
-    """
+    """Combine demand predictions with the selected supplier/tier delay profile."""
     rows = []
     for p in products:
         prof = supply_profiles[p["part_id"]]
@@ -52,21 +46,21 @@ def build_forecasts(today, products, limits, demand_predictions_df,
         tier = supply_profiles[part_id]["tiers"][supplier_tier]
 
         expected_lead_days = float(tier["expected_lead_days"])
-        delay_p10 = float(tier["delay_p10_days"])
-        delay_p90 = float(tier["delay_p90_days"])
-        if delay_p10_days > delay_p90_days:
+        delay_p10 = float(tier["delay_p10"])
+        delay_p90 = float(tier["delay_p90"])
+        if delay_p10 > delay_p90:
             raise ValueError(
                 f"Invalid delay percentiles for {part_id}: "
-                "P10 must be <= P90."
+                "delay_p10 must be <= delay_p90."
             )
 
-        # Clamp the total lead-time scenario at zero (a shipment cannot arrive
-        # before its order date). Keep the signed percentile delays unchanged.
+        # These are derived arrival-lead scenarios, not model output fields.
+        # Keep delay_p10 and delay_p90 signed; clamp only total lead at zero.
         arrival_lead_p10_days = max(
-            expected_lead_days + delay_p10_days, 0.0
+            expected_lead_days + delay_p10, 0.0
         )
         arrival_lead_p90_days = max(
-            expected_lead_days + delay_p90_days, 0.0
+            expected_lead_days + delay_p90, 0.0
         )
 
         forecasts[part_id] = {
@@ -77,19 +71,17 @@ def build_forecasts(today, products, limits, demand_predictions_df,
             "lead_time_days": (
                 d["expected_lead_days"] + d["safety_lead_shift_days"]
             ),
-            # Retain the existing central/point estimate for display and
-            # compatibility. P10/P90 are the two risk scenarios below.
             "arrival_lead_days": (
                 d["expected_lead_days"] + d["predicted_delay_days"]
             ),
             "expected_lead_days": expected_lead_days,
             "predicted_delay_days": float(d["predicted_delay_days"]),
-            "delay_p10_days": delay_p10_days,
-            "delay_p90_days": delay_p90_days,
+            "delay_p10": delay_p10,
+            "delay_p90": delay_p90,
             "delay_spread_80_days": float(tier["delay_spread_80_days"]),
             "sigma_l_approx_days": float(tier["sigma_l_approx_days"]),
-            "early_arrival_lead_days": early_arrival_lead_days,
-            "late_arrival_lead_days": late_arrival_lead_days,
+            "arrival_lead_p10_days": arrival_lead_p10_days,
+            "arrival_lead_p90_days": arrival_lead_p90_days,
             "lead_time_std_days": tier["delay_std_days"],
             "spike_expected": bool(
                 demand_by_part.loc[part_id, "predicted_spike_flag"]
