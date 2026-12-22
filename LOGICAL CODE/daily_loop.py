@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+import math
 from pathlib import Path
 import sys
 
@@ -15,7 +16,7 @@ from block1 import reorder_point
 from block2 import order_quantity
 from block3 import factory_request
 from block4 import fefo_issue, write_off_expired
-from block5 import space_check
+from block5 import space_check, availability_check
 from block6 import new_bins, use_reuse
 from receiving import receive_due_arrivals
 from spike_allocation import load_demand_history, calculate_limits, check_warehouse_capacity
@@ -120,30 +121,52 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
         )
 
         if order_kg:
-            arrival_lead_days = max(float(forecast["arrival_lead_days"]), 0.0)
-            arrival_date = today + timedelta(days=round(arrival_lead_days))
+            # Keep all ETA calculations as fractional days. At the daily
+            # simulation boundary, floor P10 (earliest occupancy) and ceil
+            # P90 (latest usable stock) to remain conservative.
+            expected_lead = max(float(forecast["arrival_lead_days"]), 0.0)
+            early_lead = float(forecast["early_arrival_lead_days"])
+            late_lead = float(forecast["late_arrival_lead_days"])
+
+            expected_arrival_date = today + timedelta(days=round(expected_lead))
+            early_arrival_date = today + timedelta(days=math.floor(early_lead))
+            late_arrival_date = today + timedelta(days=math.ceil(late_lead))
 
             # Simulation fallback only: manufacturing date is unavailable at PO time.
             # Start shelf life on order date (more conservative than starting it on arrival).
-            # Replace this estimated expiry with the supplier-confirmed expiry on receipt.
+            # Replace this estimated expiry with supplier-confirmed expiry on receipt.
             estimated_expiry = today + timedelta(days=product["shelf_life_days"])
             batch_id = f"{part_id}-PO-{today:%Y%m%d}"
             product["arrivals"].append(
                 {
                     "batch_id": batch_id,
                     "qty_kg": order_kg,
-                    "arrival_date": arrival_date,
+                    "arrival_date": expected_arrival_date,
+                    "expected_arrival_date": expected_arrival_date,
+                    "early_arrival_date": early_arrival_date,
+                    "late_arrival_date": late_arrival_date,
+                    "actual_arrival_date": None,
+                    "receipt_status": "in_transit",
+                    "qty_kg": order_kg,
                     "expiry": estimated_expiry,
                     "expiry_estimated": True,
                 }
             )
 
-    # 5. Project shared warehouse occupancy using predicted receipt dates.
+    # 5. P10 checks the worst early-arrival overlap for warehouse capacity.
+    # P90 checks whether existing stock can cover demand until late receipt.
     for warehouse in warehouses:
         for day, over_kg in space_check(warehouse, products, today):
             log.append(
-                f"SPACE: {warehouse['warehouse_id']} overflows by "
+                f"SPACE (P10): {warehouse['warehouse_id']} overflows by "
                 f"{over_kg:.0f} kg on {day}"
+            )
+        for day, part_id, short_kg in availability_check(
+            warehouse, products, today
+        ):
+            log.append(
+                f"AVAILABILITY (P90): {part_id} short by "
+                f"{short_kg:.0f} kg on {day}"
             )
     return log
 
