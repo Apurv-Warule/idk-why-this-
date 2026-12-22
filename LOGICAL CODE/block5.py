@@ -18,8 +18,8 @@ def _arrival_date_for(arrival, scenario):
         return _as_date(actual)
 
     field = {
-        "early": "early_arrival_date",
-        "late": "late_arrival_date",
+        "delay_p10": "delay_p10_arrival_date",
+        "delay_p90": "delay_p90_arrival_date",
         "expected": "arrival_date",
     }[scenario]
     return _as_date(arrival.get(field, arrival.get("arrival_date")))
@@ -32,9 +32,9 @@ def space_check(
     horizon=14,
     today_consumption_done=True,
 ):
-    """Project shared warehouse occupancy using the P10 early-arrival case.
+    """Project shared warehouse occupancy using the delay_p10 scenario.
 
-    P10 dates are deliberately used here because earlier receipts create the
+    Dates derived from delay_p10 are used here because earlier receipts create the
     largest overlap between incoming and existing stock. Actual receipt dates
     override forecast dates. Future demand is deducted once per product/day.
     """
@@ -54,7 +54,7 @@ def space_check(
             stock_by_part[part_id] += sum(
                 float(arrival["qty_kg"])
                 for arrival in product["arrivals"]
-                if _arrival_date_for(arrival, "early") == day
+                if _arrival_date_for(arrival, "delay_p10") == day
             )
 
         total_stock_kg = sum(stock_by_part.values())
@@ -82,11 +82,11 @@ def availability_check(
     horizon=14,
     today_consumption_done=True,
 ):
-    """Project product-level availability using the P90 late-arrival case.
+    """Project product-level availability using the delay_p90 scenario.
 
-    On future days, demand is issued before a P90-dated delivery is credited.
+    On future days, demand is issued before a delay_p90-dated delivery is credited.
     This conservative daily-granularity rule avoids relying on a shipment
-    arriving early in the day. Actual receipt dates override P90 dates.
+    arriving early in the day. Actual receipt dates override delay_p90-derived dates.
     Returns (day, part_id, shortage_kg) tuples.
     """
     items = products_in(warehouse, products)
@@ -118,7 +118,7 @@ def availability_check(
             stock_by_part[part_id] += sum(
                 float(arrival["qty_kg"])
                 for arrival in product["arrivals"]
-                if _arrival_date_for(arrival, "late") == day
+                if _arrival_date_for(arrival, "delay_p90") == day
             )
 
     return warnings
