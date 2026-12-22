@@ -161,20 +161,20 @@ class InventoryInterfaceTests(unittest.TestCase):
             self.assertTrue(pd.notna(forecast["arrival_lead_days"]))
             self.assertTrue(pd.notna(forecast["lead_time_std_days"]))
             self.assertLessEqual(
-                forecast["early_arrival_lead_days"],
-                forecast["late_arrival_lead_days"],
+                forecast["arrival_lead_p10_days"],
+                forecast["arrival_lead_p90_days"],
             )
             self.assertAlmostEqual(
                 forecast["early_arrival_lead_days"],
                 max(
-                    forecast["expected_lead_days"] + forecast["delay_p10_days"],
+                    forecast["expected_lead_days"] + forecast["delay_p10"],
                     0.0,
                 ),
             )
             self.assertAlmostEqual(
                 forecast["late_arrival_lead_days"],
                 max(
-                    forecast["expected_lead_days"] + forecast["delay_p90_days"],
+                    forecast["expected_lead_days"] + forecast["delay_p90"],
                     0.0,
                 ),
             )
@@ -223,8 +223,8 @@ class InventoryInterfaceTests(unittest.TestCase):
                     "qty_kg": 100,
                     "expected_arrival_date": date(2027, 1, 4),
                     "arrival_date": date(2027, 1, 4),
-                    "early_arrival_date": date(2027, 1, 2),
-                    "late_arrival_date": date(2027, 1, 6),
+                    "delay_p10_arrival_date": date(2027, 1, 2),
+                    "delay_p90_arrival_date": date(2027, 1, 6),
                     "actual_arrival_date": None,
                     "receipt_status": "in_transit",
                     "expiry": date(2027, 6, 1),
@@ -309,8 +309,8 @@ class InventoryInterfaceTests(unittest.TestCase):
         delay_history = pd.read_csv(ROOT / "data_v2.csv")
         profiles = build_supply_profiles(delay_history)
         aditya = profiles["DIL_RCT_301"]["tiers"]["Primary"]
-        self.assertLess(aditya["delay_p10_days"], 0)
-        self.assertGreater(aditya["delay_p90_days"], aditya["delay_p10_days"])
+        self.assertLess(aditya["delay_p10"], 0)
+        self.assertGreater(aditya["delay_p90"], aditya["delay_p10_days"])
         self.assertAlmostEqual(
             aditya["delay_spread_80_days"],
             aditya["delay_p90_days"] - aditya["delay_p10_days"],
