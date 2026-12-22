@@ -46,8 +46,8 @@ def build_supply_profiles(delay_df, part_id_map=PART_ID_MAP):
                 ),
                 "delay_mean_days": float(signed_delays.mean()),
                 "delay_std_days": float(signed_delays.std()),  # ddof=1
-                "delay_p10_days": p10,
-                "delay_p90_days": p90,
+                "delay_p10": p10,
+                "delay_p90": p90,
                 "delay_spread_80_days": spread_80,
                 "sigma_l_approx_days": spread_80 / 2.563,
                 "orders": int(len(signed_delays)),
