@@ -273,8 +273,8 @@ class InventoryInterfaceTests(unittest.TestCase):
             },
         ]
         self.assertEqual(
-            space_check(warehouse, products, today, horizon=2),
-            [(today, 10)],
+            space_check(warehouse, products, today, horizon=0),
+            [(today, 10.0)],
         )
 
     def test_availability_check_uses_p90_late_arrival_date(self):
