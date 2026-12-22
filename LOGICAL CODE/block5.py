@@ -84,9 +84,9 @@ def availability_check(
 ):
     """Project product-level availability using the delay_p90 scenario.
 
-    On future days, demand is issued before a delay_p90-dated delivery is credited.
+    On future days, demand is issued before a delivery on the date derived from delay_p90 is credited.
     This conservative daily-granularity rule avoids relying on a shipment
-    arriving early in the day. Actual receipt dates override delay_p90-derived dates.
+    arriving earlier in the day. Actual receipt dates override delay_p90-derived dates.
     Returns (day, part_id, shortage_kg) tuples.
     """
     items = products_in(warehouse, products)
@@ -111,7 +111,7 @@ def availability_check(
                     stock_by_part[part_id] - required_kg, 0.0
                 )
 
-        # P90 receipt is credited after that day's demand. This is conservative
+        # delay_p90 receipt is credited after that day's demand. This is conservative
         # when only a calendar date (not a time of day) is available.
         for product in items:
             part_id = product["part_id"]
