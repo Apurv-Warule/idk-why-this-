@@ -125,12 +125,12 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
             # simulation boundary, floor the date derived from delay_p10 and ceil the date
             # derived from delay_p90 to remain conservative.
             expected_lead = max(float(forecast["arrival_lead_days"]), 0.0)
-            early_lead = float(forecast["arrival_lead_p10_days"])
-            late_lead = float(forecast["arrival_lead_p90_days"])
+            arrival_lead_p10_days = float(forecast["arrival_lead_p10_days"])
+            arrival_lead_p90_days = float(forecast["arrival_lead_p90_days"])
 
             expected_arrival_date = today + timedelta(days=round(expected_lead))
-            early_arrival_date = today + timedelta(days=math.floor(early_lead))
-            late_arrival_date = today + timedelta(days=math.ceil(late_lead))
+            delay_p10_arrival_date = today + timedelta(days=math.floor(arrival_lead_p10_days))
+            delay_p90_arrival_date = today + timedelta(days=math.ceil(arrival_lead_p90_days))
 
             # Simulation fallback only: manufacturing date is unavailable at PO time.
             # Start shelf life on order date (more conservative than starting it on arrival).
@@ -143,8 +143,8 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
                     "qty_kg": order_kg,
                     "arrival_date": expected_arrival_date,
                     "expected_arrival_date": expected_arrival_date,
-                    "delay_p10_arrival_date": early_arrival_date,
-                    "delay_p90_arrival_date": late_arrival_date,
+                    "delay_p10_arrival_date": delay_p10_arrival_date,
+                    "delay_p90_arrival_date": delay_p90_arrival_date,
                     "actual_arrival_date": None,
                     "receipt_status": "in_transit",
                     "expiry": estimated_expiry,
@@ -241,10 +241,10 @@ def main():
     for part_id, forecast in forecasts.items():
         print(
             f"{part_id}: point ETA {forecast['arrival_lead_days']:.2f} d | "
-            f"P10 delay {forecast['delay_p10_days']:+.2f} d "
-            f"(early ETA {forecast['early_arrival_lead_days']:.2f} d) | "
-            f"P90 delay {forecast['delay_p90_days']:+.2f} d "
-            f"(late ETA {forecast['late_arrival_lead_days']:.2f} d)"
+            f"delay_p10={forecast['delay_p10']:+.2f} d "
+            f"-> arrival lead {forecast['arrival_lead_p10_days']:.2f} d | "
+            f"delay_p90={forecast['delay_p90']:+.2f} d "
+            f"-> arrival lead {forecast['arrival_lead_p90_days']:.2f} d"
         )
     print()
 
