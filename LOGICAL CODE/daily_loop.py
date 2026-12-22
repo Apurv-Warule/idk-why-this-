@@ -147,7 +147,6 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
                     "late_arrival_date": late_arrival_date,
                     "actual_arrival_date": None,
                     "receipt_status": "in_transit",
-                    "qty_kg": order_kg,
                     "expiry": estimated_expiry,
                     "expiry_estimated": True,
                 }
