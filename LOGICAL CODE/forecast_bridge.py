@@ -52,8 +52,8 @@ def build_forecasts(today, products, limits, demand_predictions_df,
         tier = supply_profiles[part_id]["tiers"][supplier_tier]
 
         expected_lead_days = float(tier["expected_lead_days"])
-        delay_p10_days = float(tier["delay_p10_days"])
-        delay_p90_days = float(tier["delay_p90_days"])
+        delay_p10 = float(tier["delay_p10_days"])
+        delay_p90 = float(tier["delay_p90_days"])
         if delay_p10_days > delay_p90_days:
             raise ValueError(
                 f"Invalid delay percentiles for {part_id}: "
@@ -62,10 +62,10 @@ def build_forecasts(today, products, limits, demand_predictions_df,
 
         # Clamp the total lead-time scenario at zero (a shipment cannot arrive
         # before its order date). Keep the signed percentile delays unchanged.
-        early_arrival_lead_days = max(
+        arrival_lead_p10_days = max(
             expected_lead_days + delay_p10_days, 0.0
         )
-        late_arrival_lead_days = max(
+        arrival_lead_p90_days = max(
             expected_lead_days + delay_p90_days, 0.0
         )
 
