@@ -1,4 +1,4 @@
-"""Receive inbound purchase orders into usable FEFO batches."""
+"""Receive physically arrived inbound purchase orders into usable FEFO batches."""
 from datetime import date, datetime
 
 
@@ -16,11 +16,14 @@ def _as_date(value, field_name):
 
 
 def receive_due_arrivals(product, today):
-    """Move arrivals due today or earlier into the product's batch list.
+    """Receive shipments using actual receipt dates, not predicted ETA dates.
 
-    A receipt must carry an expiry date. All due arrivals are validated before
-    any mutation, preventing a partial receive from being counted twice.
-    Returns receipt dictionaries with batch ID, quantity and expiry provenance.
+    New-style inbound orders include actual_arrival_date=None while in transit.
+    They remain inbound until the caller records the physical receipt date.
+    Legacy records without that field continue to use arrival_date for the
+    prototype's existing tests and demo fixtures.
+
+    All due arrivals are validated before any mutation to avoid partial receipt.
     """
     today = _as_date(today, "today")
     pending = []
@@ -29,8 +32,18 @@ def receive_due_arrivals(product, today):
     existing_ids = {batch["batch_id"] for batch in product["batches"]}
 
     for index, arrival in enumerate(product["arrivals"], start=1):
-        arrival_date = _as_date(arrival["arrival_date"], "arrival_date")
-        if arrival_date > today:
+        if "actual_arrival_date" in arrival:
+            actual_value = arrival["actual_arrival_date"]
+            # Predicted P10/P90/expected dates are not proof of physical receipt.
+            if actual_value is None:
+                pending.append(arrival)
+                continue
+            receipt_date = _as_date(actual_value, "actual_arrival_date")
+        else:
+            # Backwards-compatible legacy/demo shape.
+            receipt_date = _as_date(arrival["arrival_date"], "arrival_date")
+
+        if receipt_date > today:
             pending.append(arrival)
             continue
 
@@ -41,12 +54,12 @@ def receive_due_arrivals(product, today):
             )
         if arrival.get("expiry") is None:
             raise ValueError(
-                f"{product['part_id']} arrival on {arrival_date} has no batch expiry. "
+                f"{product['part_id']} arrival on {receipt_date} has no batch expiry. "
                 "Add the supplier-confirmed expiry before receiving it."
             )
 
         batch_id = arrival.get("batch_id") or (
-            f"{product['part_id']}-ARR-{arrival_date:%Y%m%d}-{index:03d}"
+            f"{product['part_id']}-ARR-{receipt_date:%Y%m%d}-{index:03d}"
         )
         if batch_id in existing_ids:
             raise ValueError(
@@ -69,6 +82,7 @@ def receive_due_arrivals(product, today):
                 "batch_id": batch_id,
                 "qty_kg": qty_kg,
                 "expiry_estimated": expiry_estimated,
+                "actual_arrival_date": receipt_date,
             }
         )
 
