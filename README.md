@@ -10,7 +10,7 @@ This repository contains the inventory logic for **six products stored across th
   - `total_limit_kg = X_kg + Y_kg`.
   - Warehouse-level allocation, headroom, and utilisation.
 - `block1.py` through `block6.py`: reorder point, order quantity, single-warehouse factory issue, FEFO, warehouse space projection, and reuse.
-- `LOGICAL CODE/receiving.py`: moves physically received inbound orders into batch-level on-hand stock. New-style orders are not received until `actual_arrival_date` is recorded.
+- `LOGICAL CODE/receiving.py`: moves physically received inbound orders into batch-level on-hand stock. New-style orders are not received until `actual_arrival_date` is recorded with `record_actual_arrival()`.
 - `LOGICAL CODE/forecast_bridge.py`: combines demand and supplier-delay forecasts, preserving signed fractional P10/P90 arrival windows.
 - `LOGICAL CODE/supply_profile.py`: calculates empirical signed delay P10/P90 values by selected supplier/tier from shipment history; P10 is the early-arrival case and P90 is the late-arrival case.
 - `demand_model_output_v1.py`: uses `demand_model_v1.joblib` when present. When it is absent, it explicitly falls back to weekly baseline X and does **not** claim to predict demand spikes.
