@@ -289,8 +289,8 @@ class InventoryInterfaceTests(unittest.TestCase):
                     {
                         "qty_kg": 20,
                         "arrival_date": today + timedelta(days=1),
-                        "early_arrival_date": today + timedelta(days=1),
-                        "late_arrival_date": today + timedelta(days=3),
+                        "delay_p10_arrival_date": today + timedelta(days=1),
+                        "delay_p90_arrival_date": today + timedelta(days=3),
                     }
                 ],
                 "daily_demand_kg": 10,
@@ -313,7 +313,7 @@ class InventoryInterfaceTests(unittest.TestCase):
         self.assertGreater(aditya["delay_p90"], aditya["delay_p10"])
         self.assertAlmostEqual(
             aditya["delay_spread_80_days"],
-            aditya["delay_p90"] - aditya["delay_p10_days"],
+            aditya["delay_p90"] - aditya["delay_p10"],
         )
         self.assertAlmostEqual(
             aditya["sigma_l_approx_days"],
