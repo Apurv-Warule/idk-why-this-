@@ -16,7 +16,7 @@ from block4 import fefo_issue, write_off_expired
 from block5 import space_check, availability_check
 from demand_model_output_v1 import get_demand_predictions
 import demand_model_output_v1 as demand_adapter
-from receiving import receive_due_arrivals
+from receiving import receive_due_arrivals, record_actual_arrival
 from spike_allocation import load_demand_history, calculate_limits, check_warehouse_capacity
 from supply_profile import build_supply_profiles
 from state_builder import make_products
@@ -236,7 +236,10 @@ class InventoryInterfaceTests(unittest.TestCase):
         self.assertEqual(product["batches"], [])
         self.assertEqual(len(product["arrivals"]), 1)
 
-        product["arrivals"][0]["actual_arrival_date"] = date(2027, 1, 3)
+        record_actual_arrival(product, "PO-EARLY", today)
+        self.assertEqual(
+            product["arrivals"][0]["receipt_status"], "physically_arrived"
+        )
         received = receive_due_arrivals(product, today)
         self.assertEqual(len(received), 1)
         self.assertEqual(received[0]["actual_arrival_date"], today)
