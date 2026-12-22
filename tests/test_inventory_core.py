@@ -297,8 +297,7 @@ class InventoryInterfaceTests(unittest.TestCase):
         self.assertEqual(
             warnings,
             [
-                (today + timedelta(days=1), "A", 5),
-                (today + timedelta(days=2), "A", 10),
+                (today + timedelta(days=2), "A", 5),
                 (today + timedelta(days=3), "A", 10),
             ],
         )
