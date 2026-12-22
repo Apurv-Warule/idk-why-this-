@@ -122,11 +122,11 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
 
         if order_kg:
             # Keep all ETA calculations as fractional days. At the daily
-            # simulation boundary, floor P10 (earliest occupancy) and ceil
-            # P90 (latest usable stock) to remain conservative.
+            # simulation boundary, floor the date derived from delay_p10 and ceil the date
+            # derived from delay_p90 to remain conservative.
             expected_lead = max(float(forecast["arrival_lead_days"]), 0.0)
-            early_lead = float(forecast["early_arrival_lead_days"])
-            late_lead = float(forecast["late_arrival_lead_days"])
+            early_lead = float(forecast["arrival_lead_p10_days"])
+            late_lead = float(forecast["arrival_lead_p90_days"])
 
             expected_arrival_date = today + timedelta(days=round(expected_lead))
             early_arrival_date = today + timedelta(days=math.floor(early_lead))
@@ -143,8 +143,8 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
                     "qty_kg": order_kg,
                     "arrival_date": expected_arrival_date,
                     "expected_arrival_date": expected_arrival_date,
-                    "early_arrival_date": early_arrival_date,
-                    "late_arrival_date": late_arrival_date,
+                    "delay_p10_arrival_date": early_arrival_date,
+                    "delay_p90_arrival_date": late_arrival_date,
                     "actual_arrival_date": None,
                     "receipt_status": "in_transit",
                     "expiry": estimated_expiry,
@@ -152,19 +152,19 @@ def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
                 }
             )
 
-    # 5. P10 checks the worst early-arrival overlap for warehouse capacity.
-    # P90 checks whether existing stock can cover demand until late receipt.
+    # 5. delay_p10 checks the lower-delay occupancy scenario.
+    # delay_p90 checks stock availability under the higher-delay scenario.
     for warehouse in warehouses:
         for day, over_kg in space_check(warehouse, products, today):
             log.append(
-                f"SPACE (P10): {warehouse['warehouse_id']} overflows by "
+                f"SPACE (delay_p10): {warehouse['warehouse_id']} overflows by "
                 f"{over_kg:.0f} kg on {day}"
             )
         for day, part_id, short_kg in availability_check(
             warehouse, products, today
         ):
             log.append(
-                f"AVAILABILITY (P90): {part_id} short by "
+                f"AVAILABILITY (delay_p90): {part_id} short by "
                 f"{short_kg:.0f} kg on {day}"
             )
     return log
