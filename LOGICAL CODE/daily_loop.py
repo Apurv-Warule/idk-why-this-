@@ -240,9 +240,11 @@ def main():
     )
     for part_id, forecast in forecasts.items():
         print(
-            f"{part_id}: lead {forecast['lead_time_days']:.2f} d "
-            f"(arrival {forecast['arrival_lead_days']:.2f} d), "
-            f"sigma {forecast['lead_time_std_days']:.2f} d"
+            f"{part_id}: point ETA {forecast['arrival_lead_days']:.2f} d | "
+            f"P10 delay {forecast['delay_p10_days']:+.2f} d "
+            f"(early ETA {forecast['early_arrival_lead_days']:.2f} d) | "
+            f"P90 delay {forecast['delay_p90_days']:+.2f} d "
+            f"(late ETA {forecast['late_arrival_lead_days']:.2f} d)"
         )
     print()
 
