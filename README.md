@@ -11,8 +11,8 @@ This repository contains the inventory logic for **six products stored across th
   - Warehouse-level allocation, headroom, and utilisation.
 - `block1.py` through `block6.py`: reorder point, order quantity, single-warehouse factory issue, FEFO, warehouse space projection, and reuse.
 - `LOGICAL CODE/receiving.py`: moves physically received inbound orders into batch-level on-hand stock. New-style orders are not received until `actual_arrival_date` is recorded with `record_actual_arrival()`.
-- `LOGICAL CODE/forecast_bridge.py`: combines demand and supplier-delay forecasts, preserving signed fractional P10/P90 arrival windows.
-- `LOGICAL CODE/supply_profile.py`: calculates empirical signed delay P10/P90 values by selected supplier/tier from shipment history; P10 is the early-arrival case and P90 is the late-arrival case.
+- `LOGICAL CODE/forecast_bridge.py`: combines demand and supplier-delay forecasts, preserving signed fractional `delay_p10` and `delay_p90` values.
+- `LOGICAL CODE/supply_profile.py`: calculates empirical signed `delay_p10` and `delay_p90` values by selected supplier/tier from shipment history; They remain signed delay values; arrival lead values are derived by adding them to expected lead time.
 - `demand_model_output_v1.py`: uses `demand_model_v1.joblib` when present. When it is absent, it explicitly falls back to weekly baseline X and does **not** claim to predict demand spikes.
 - `model_output_v2.py`: loads the supplier-delay model `delay_model_v2.joblib`.
 
@@ -52,9 +52,9 @@ The daily loop uses demo stock quantities. Replace these with real batch-level i
 1. Every open inbound order reserves its full quantity against warehouse capacity.
 2. When an arrival is due, receiving moves it from `arrivals` into `batches`; it is then available to the factory and no longer counted as inbound.
 3. A received batch must have an expiry date. The daily demo currently marks its order-date-based expiry as estimated; replace it with the supplier-confirmed batch expiry before real use.
-4. Block 5 uses the P10 early-arrival date to stress-test shared warehouse capacity. It uses the P90 late-arrival date in a separate availability projection to check whether each product can cover demand until delivery. Actual receipt dates override both projected dates.
-5. P10/P90 remain signed fractional delay values in forecasts. When converted to calendar-day projections, P10 is floored (conservative for early capacity overlap) and P90 is ceiled (conservative for late stock availability).
-6. New inbound orders include `expected_arrival_date`, `early_arrival_date`, `late_arrival_date`, and `actual_arrival_date`. A predicted date is not proof that goods physically arrived; receiving waits for an actual date. Legacy demo/test arrivals without `actual_arrival_date` retain their old `arrival_date` behavior.
+4. Block 5 uses the date derived from `delay_p10` to stress-test shared warehouse capacity. It uses the date derived from `delay_p90` in a separate availability projection to check whether each product can cover demand until delivery. Actual receipt dates override both projected dates.
+5. `delay_p10` and `delay_p90` remain signed fractional delay values in forecasts. When converted to calendar-day projections, P10 is floored (conservative for early capacity overlap) and P90 is ceiled (conservative for late stock availability).
+6. New inbound orders include `expected_arrival_date`, `delay_p10_arrival_date`, `delay_p90_arrival_date`, and `actual_arrival_date`. A predicted date is not proof that goods physically arrived; receiving waits for an actual date. Legacy demo/test arrivals without `actual_arrival_date` retain their old `arrival_date` behavior.
 7. X and Y are weekly planning allocations, not live on-hand quantities and not a substitute for the reorder-point safety-stock calculation.
 
 ## Known model limitation
@@ -71,4 +71,4 @@ The committed point-delay model still returns one central `predicted_delay_days`
 - P10 is used for the early warehouse-capacity scenario.
 - P90 is used for the late stock-availability scenario.
 - A negative delay remains negative. Only the total arrival lead is clamped at zero.
-- The P10/P90 date buckets use floor/ceil respectively because the prototype runs at daily, not hourly, resolution.
+- The Dates derived from `delay_p10` / `delay_p90` use floor/ceil respectively because the prototype runs at daily, not hourly, resolution.
