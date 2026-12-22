@@ -165,14 +165,14 @@ class InventoryInterfaceTests(unittest.TestCase):
                 forecast["arrival_lead_p90_days"],
             )
             self.assertAlmostEqual(
-                forecast["early_arrival_lead_days"],
+                forecast["arrival_lead_p10_days"],
                 max(
                     forecast["expected_lead_days"] + forecast["delay_p10"],
                     0.0,
                 ),
             )
             self.assertAlmostEqual(
-                forecast["late_arrival_lead_days"],
+                forecast["arrival_lead_p90_days"],
                 max(
                     forecast["expected_lead_days"] + forecast["delay_p90"],
                     0.0,
@@ -246,7 +246,7 @@ class InventoryInterfaceTests(unittest.TestCase):
         self.assertEqual(product["batches"][0]["qty_kg"], 100)
         self.assertEqual(product["arrivals"], [])
 
-    def test_space_check_uses_p10_early_arrival_date(self):
+    def test_space_check_uses_delay_p10_date(self):
         today = date(2027, 1, 1)
         warehouse = {"warehouse_id": "WH", "warehouse_cap_kg": 100}
         products = [
@@ -265,8 +265,8 @@ class InventoryInterfaceTests(unittest.TestCase):
                     {
                         "qty_kg": 60,
                         "arrival_date": today + timedelta(days=2),
-                        "early_arrival_date": today,
-                        "late_arrival_date": today + timedelta(days=4),
+                        "delay_p10_arrival_date": today,
+                        "delay_p90_arrival_date": today + timedelta(days=4),
                     }
                 ],
                 "daily_demand_kg": 0,
@@ -277,7 +277,7 @@ class InventoryInterfaceTests(unittest.TestCase):
             [(today, 10.0)],
         )
 
-    def test_availability_check_uses_p90_late_arrival_date(self):
+    def test_availability_check_uses_delay_p90_date(self):
         today = date(2027, 1, 1)
         warehouse = {"warehouse_id": "WH", "warehouse_cap_kg": 500}
         products = [
@@ -310,10 +310,10 @@ class InventoryInterfaceTests(unittest.TestCase):
         profiles = build_supply_profiles(delay_history)
         aditya = profiles["DIL_RCT_301"]["tiers"]["Primary"]
         self.assertLess(aditya["delay_p10"], 0)
-        self.assertGreater(aditya["delay_p90"], aditya["delay_p10_days"])
+        self.assertGreater(aditya["delay_p90"], aditya["delay_p10"])
         self.assertAlmostEqual(
             aditya["delay_spread_80_days"],
-            aditya["delay_p90_days"] - aditya["delay_p10_days"],
+            aditya["delay_p90"] - aditya["delay_p10_days"],
         )
         self.assertAlmostEqual(
             aditya["sigma_l_approx_days"],
