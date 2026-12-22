@@ -13,7 +13,7 @@ sys.path.insert(1, str(ROOT))
 
 from block3 import factory_request
 from block4 import fefo_issue, write_off_expired
-from block5 import space_check
+from block5 import space_check, availability_check
 from demand_model_output_v1 import get_demand_predictions
 import demand_model_output_v1 as demand_adapter
 from receiving import receive_due_arrivals
@@ -160,6 +160,24 @@ class InventoryInterfaceTests(unittest.TestCase):
             self.assertTrue(pd.notna(forecast["lead_time_days"]))
             self.assertTrue(pd.notna(forecast["arrival_lead_days"]))
             self.assertTrue(pd.notna(forecast["lead_time_std_days"]))
+            self.assertLessEqual(
+                forecast["early_arrival_lead_days"],
+                forecast["late_arrival_lead_days"],
+            )
+            self.assertAlmostEqual(
+                forecast["early_arrival_lead_days"],
+                max(
+                    forecast["expected_lead_days"] + forecast["delay_p10_days"],
+                    0.0,
+                ),
+            )
+            self.assertAlmostEqual(
+                forecast["late_arrival_lead_days"],
+                max(
+                    forecast["expected_lead_days"] + forecast["delay_p90_days"],
+                    0.0,
+                ),
+            )
 
     def test_demand_adapter_uses_explicit_baseline_fallback_without_artifact(self):
         original_path = demand_adapter.MODEL_PATH
@@ -193,6 +211,112 @@ class InventoryInterfaceTests(unittest.TestCase):
             demand_adapter.MODEL_PATH = original_path
             demand_adapter._MODEL_CHECKED = original_checked
             demand_adapter._MODEL = original_model
+
+    def test_receiving_waits_for_actual_arrival_on_new_inbound_records(self):
+        today = date(2027, 1, 3)
+        product = {
+            "part_id": "P1",
+            "batches": [],
+            "arrivals": [
+                {
+                    "batch_id": "PO-EARLY",
+                    "qty_kg": 100,
+                    "expected_arrival_date": date(2027, 1, 4),
+                    "arrival_date": date(2027, 1, 4),
+                    "early_arrival_date": date(2027, 1, 2),
+                    "late_arrival_date": date(2027, 1, 6),
+                    "actual_arrival_date": None,
+                    "receipt_status": "in_transit",
+                    "expiry": date(2027, 6, 1),
+                }
+            ],
+        }
+        # Neither the P10 date nor the central ETA proves physical receipt.
+        self.assertEqual(receive_due_arrivals(product, today), [])
+        self.assertEqual(product["batches"], [])
+        self.assertEqual(len(product["arrivals"]), 1)
+
+        product["arrivals"][0]["actual_arrival_date"] = date(2027, 1, 3)
+        received = receive_due_arrivals(product, today)
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0]["actual_arrival_date"], today)
+        self.assertEqual(product["batches"][0]["qty_kg"], 100)
+        self.assertEqual(product["arrivals"], [])
+
+    def test_space_check_uses_p10_early_arrival_date(self):
+        today = date(2027, 1, 1)
+        warehouse = {"warehouse_id": "WH", "warehouse_cap_kg": 100}
+        products = [
+            {
+                "part_id": "A",
+                "warehouse_id": "WH",
+                "batches": [{"batch_id": "A1", "qty_kg": 50, "expiry": today + timedelta(days=90)}],
+                "arrivals": [],
+                "daily_demand_kg": 0,
+            },
+            {
+                "part_id": "B",
+                "warehouse_id": "WH",
+                "batches": [],
+                "arrivals": [
+                    {
+                        "qty_kg": 60,
+                        "arrival_date": today + timedelta(days=2),
+                        "early_arrival_date": today,
+                        "late_arrival_date": today + timedelta(days=4),
+                    }
+                ],
+                "daily_demand_kg": 0,
+            },
+        ]
+        self.assertEqual(
+            space_check(warehouse, products, today, horizon=2),
+            [(today, 10)],
+        )
+
+    def test_availability_check_uses_p90_late_arrival_date(self):
+        today = date(2027, 1, 1)
+        warehouse = {"warehouse_id": "WH", "warehouse_cap_kg": 500}
+        products = [
+            {
+                "part_id": "A",
+                "warehouse_id": "WH",
+                "batches": [{"batch_id": "A1", "qty_kg": 15, "expiry": today + timedelta(days=90)}],
+                "arrivals": [
+                    {
+                        "qty_kg": 20,
+                        "arrival_date": today + timedelta(days=1),
+                        "early_arrival_date": today + timedelta(days=1),
+                        "late_arrival_date": today + timedelta(days=3),
+                    }
+                ],
+                "daily_demand_kg": 10,
+            }
+        ]
+        warnings = availability_check(warehouse, products, today, horizon=3)
+        self.assertEqual(
+            warnings,
+            [
+                (today + timedelta(days=1), "A", 5),
+                (today + timedelta(days=2), "A", 10),
+                (today + timedelta(days=3), "A", 10),
+            ],
+        )
+
+    def test_supply_profiles_include_signed_empirical_delay_percentiles(self):
+        delay_history = pd.read_csv(ROOT / "data_v2.csv")
+        profiles = build_supply_profiles(delay_history)
+        aditya = profiles["DIL_RCT_301"]["tiers"]["Primary"]
+        self.assertLess(aditya["delay_p10_days"], 0)
+        self.assertGreater(aditya["delay_p90_days"], aditya["delay_p10_days"])
+        self.assertAlmostEqual(
+            aditya["delay_spread_80_days"],
+            aditya["delay_p90_days"] - aditya["delay_p10_days"],
+        )
+        self.assertAlmostEqual(
+            aditya["sigma_l_approx_days"],
+            aditya["delay_spread_80_days"] / 2.563,
+        )
 
 
 if __name__ == "__main__":
