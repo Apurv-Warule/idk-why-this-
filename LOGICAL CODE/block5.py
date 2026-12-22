@@ -11,6 +11,20 @@ def _as_date(value):
     return date.fromisoformat(str(value))
 
 
+def _arrival_date_for(arrival, scenario):
+    """Actual receipt date overrides forecast scenarios when known."""
+    actual = arrival.get("actual_arrival_date")
+    if actual is not None:
+        return _as_date(actual)
+
+    field = {
+        "early": "early_arrival_date",
+        "late": "late_arrival_date",
+        "expected": "arrival_date",
+    }[scenario]
+    return _as_date(arrival.get(field, arrival.get("arrival_date")))
+
+
 def space_check(
     warehouse,
     products,
@@ -18,12 +32,11 @@ def space_check(
     horizon=14,
     today_consumption_done=True,
 ):
-    """Project product-level stock against one shared warehouse capacity.
+    """Project shared warehouse occupancy using the P10 early-arrival case.
 
-    The daily loop calls this after today's receipts and factory issue have been
-    processed, so today_consumption_done defaults to True. Future demand is
-    deducted once per product per day. Pass False when calling before today's
-    factory issue.
+    P10 dates are deliberately used here because earlier receipts create the
+    largest overlap between incoming and existing stock. Actual receipt dates
+    override forecast dates. Future demand is deducted once per product/day.
     """
     items = products_in(warehouse, products)
     stock_by_part = {
@@ -41,15 +54,13 @@ def space_check(
             stock_by_part[part_id] += sum(
                 float(arrival["qty_kg"])
                 for arrival in product["arrivals"]
-                if _as_date(arrival["arrival_date"]) == day
+                if _arrival_date_for(arrival, "early") == day
             )
 
         total_stock_kg = sum(stock_by_part.values())
         if total_stock_kg > capacity_kg:
             warnings.append((day, total_stock_kg - capacity_kg))
 
-        # Today's factory issue has already reduced on-hand stock when called
-        # from run_day. Do not subtract today's demand a second time.
         if offset == 0 and today_consumption_done:
             continue
 
@@ -59,6 +70,55 @@ def space_check(
             stock_by_part[part_id] = max(
                 stock_by_part[part_id] - daily_demand_kg,
                 0.0,
+            )
+
+    return warnings
+
+
+def availability_check(
+    warehouse,
+    products,
+    today,
+    horizon=14,
+    today_consumption_done=True,
+):
+    """Project product-level availability using the P90 late-arrival case.
+
+    On future days, demand is issued before a P90-dated delivery is credited.
+    This conservative daily-granularity rule avoids relying on a shipment
+    arriving early in the day. Actual receipt dates override P90 dates.
+    Returns (day, part_id, shortage_kg) tuples.
+    """
+    items = products_in(warehouse, products)
+    stock_by_part = {
+        product["part_id"]: on_hand_kg(product)
+        for product in items
+    }
+    warnings = []
+
+    for offset in range(horizon + 1):
+        day = today + timedelta(days=offset)
+
+        # Today's factory issue has already happened in run_day.
+        if not (offset == 0 and today_consumption_done):
+            for product in items:
+                part_id = product["part_id"]
+                required_kg = float(product["daily_demand_kg"])
+                shortage_kg = max(required_kg - stock_by_part[part_id], 0.0)
+                if shortage_kg > 0:
+                    warnings.append((day, part_id, shortage_kg))
+                stock_by_part[part_id] = max(
+                    stock_by_part[part_id] - required_kg, 0.0
+                )
+
+        # P90 receipt is credited after that day's demand. This is conservative
+        # when only a calendar date (not a time of day) is available.
+        for product in items:
+            part_id = product["part_id"]
+            stock_by_part[part_id] += sum(
+                float(arrival["qty_kg"])
+                for arrival in product["arrivals"]
+                if _arrival_date_for(arrival, "late") == day
             )
 
     return warnings
