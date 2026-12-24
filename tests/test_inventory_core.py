@@ -308,7 +308,7 @@ class InventoryInterfaceTests(unittest.TestCase):
         )
 
     def test_supply_profiles_include_signed_empirical_delay_percentiles(self):
-        delay_history = pd.read_csv(ROOT / "data_v2.csv")
+        delay_history = pd.read_csv(LOGIC / "shipment_history.csv")
         profiles = build_supply_profiles(delay_history)
         aditya = profiles["DIL_RCT_301"]["tiers"]["Primary"]
         self.assertLess(aditya["delay_p10"], 0)
