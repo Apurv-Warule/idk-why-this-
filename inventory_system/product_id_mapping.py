@@ -1,23 +1,27 @@
-# Purpose: map the six demand-product IDs to the three product-family IDs available in supplier shipment history, and identify products whose supply profile is borrowed.
-
 """
-The demand CSV is the master: one warehouse per product, IDs like EPX_BASE_101.
-The delay data/model use older IDs (EPX-101, WH-NORTH ...). This file is the ONE place
-that translates between them.
+PRODUCT ID MAPPING
+
+Purpose:
+    Connect product IDs in the six-product demand dataset with the older
+    product IDs used by the supplier shipment dataset and saved delay model.
+
+Some products borrow a related material family's supplier profile because
+they do not yet have their own shipment history.
 """
 
-# demand-CSV part_id -> delay-data part_id
+# Master demand-data product ID -> supplier-history/model product ID.
 PART_ID_MAP = {
-    "EPX_BASE_101": "EPX-101",   # Bisphenol-A Epoxy Base Resin   (same material)
-    "HRD_AMN_201": "HRD-204",    # Polyamide Curing Hardener      (same material)
-    "DIL_RCT_301": "DIL-309",    # Reactive (Epoxy) Diluent       (same material, name differs slightly)
-    "EPX_NOV_102": "EPX-101",    # BORROWED: no delay data, uses the resin family's
-    "HRD_CYC_202": "HRD-204",    # BORROWED: uses the hardener family's
-    "DIL_SLV_302": "DIL-309",    # BORROWED: uses the diluent family's
+    "EPX_BASE_101": "EPX-101",   # Bisphenol-A Epoxy Base Resin
+    "HRD_AMN_201": "HRD-204",    # Polyamide Curing Hardener
+    "DIL_RCT_301": "DIL-309",    # Reactive Epoxy Diluent
+    "EPX_NOV_102": "EPX-101",    # Borrowed from the resin family
+    "HRD_CYC_202": "HRD-204",    # Borrowed from the hardener family
+    "DIL_SLV_302": "DIL-309",    # Borrowed from the diluent family
 }
+
+# These IDs do not have independent supplier shipment histories yet.
 BORROWED_PARTS = {"EPX_NOV_102", "HRD_CYC_202", "DIL_SLV_302"}
 
-# The delay model was trained with WH-NORTH/SOUTH/WEST. Those do not exist any more,
-# so we pass an unseen value: its one-hot columns become all zeros (no warehouse effect).
-# Measured effect on predictions: mean 0.08 day.
+# The old model learned warehouse IDs that no longer exist in the new demand
+# dataset. Passing UNKNOWN gives the model a neutral/unseen warehouse category.
 UNKNOWN_WAREHOUSE = "UNKNOWN"

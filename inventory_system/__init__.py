@@ -1,7 +1,6 @@
-"""Inventory system application modules.
+"""
+Smart Inventory Management System.
 
-The modules in this folder contain the complete inventory planning prototype:
-replenishment, factory issue, FEFO, receiving, reuse, forecasting and warehouse
-projections. Run the daily prototype from the repository root with:
-python "inventory_system/daily_inventory.py"
+This package contains the inventory rules, demand and supplier forecasting
+adapters, data files, and saved supplier-delay model used by the prototype.
 """

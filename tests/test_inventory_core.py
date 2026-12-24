@@ -1,29 +1,30 @@
 # Purpose: regression-test the inventory modules, product mappings, demand and supplier-delay interfaces, receipt safeguards, FEFO behaviour, and warehouse projections.
 
-"""Core regression tests for the six-product inventory interfaces."""
+"""Regression tests for the six-product inventory interfaces.
+
+The tests verify core business rules, file paths, package imports, receiving
+safeguards and supplier forecast integration.
+"""
 from datetime import date, timedelta
 from pathlib import Path
-import sys
 import unittest
 
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-LOGIC = ROOT / "inventory_system"
-sys.path.insert(0, str(LOGIC))
-sys.path.insert(1, str(ROOT))
+PACKAGE = ROOT / "inventory_system"
 
-from factory_issue import factory_request
-from fefo_inventory import fefo_issue, write_off_expired
-from warehouse_projection import space_check, availability_check
-from demand_forecasting import get_demand_predictions
-import demand_forecasting as demand_adapter
-from shipment_receiving import receive_due_arrivals, record_actual_arrival
-from demand_allocation import load_demand_history, calculate_limits, check_warehouse_capacity
-from supplier_profiles import build_supply_profiles
-from inventory_state import make_products
-from forecast_builder import build_forecasts
-from supplier_delay_forecasting import get_delay_predictions
+from inventory_system.factory_issue import factory_request
+from inventory_system.expiry_management import fefo_issue, write_off_expired
+from inventory_system.warehouse_projection import space_check, availability_check
+from inventory_system.demand_forecast import get_demand_predictions
+import inventory_system.demand_forecast as demand_adapter
+from inventory_system.receiving import receive_due_arrivals, record_actual_arrival
+from inventory_system.demand_allocation import load_demand_history, calculate_limits, check_warehouse_capacity
+from inventory_system.supplier_profile import build_supply_profiles
+from inventory_system.inventory_state_builder import make_products
+from inventory_system.forecast_builder import build_forecasts
+from inventory_system.supplier_delay_prediction import get_delay_predictions
 
 
 class InventoryInterfaceTests(unittest.TestCase):
@@ -139,7 +140,7 @@ class InventoryInterfaceTests(unittest.TestCase):
         today = date(2026, 12, 21)
         history = load_demand_history(as_of=today)
         limits = calculate_limits(history)
-        delay_history = pd.read_csv(LOGIC / "shipment_history.csv")
+        delay_history = pd.read_csv(PACKAGE / "supplier_shipment_history.csv")
         supply_profiles = build_supply_profiles(delay_history)
         products = make_products(limits, supply_profiles)
 
@@ -186,7 +187,7 @@ class InventoryInterfaceTests(unittest.TestCase):
         original_checked = demand_adapter._MODEL_CHECKED
         original_model = demand_adapter._MODEL
         try:
-            demand_adapter.MODEL_PATH = LOGIC / "missing-test-demand-model.joblib"
+            demand_adapter.MODEL_PATH = PACKAGE / "missing-test-demand-model.joblib"
             demand_adapter._MODEL_CHECKED = False
             demand_adapter._MODEL = None
             upcoming = pd.DataFrame(
