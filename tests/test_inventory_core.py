@@ -140,7 +140,7 @@ class InventoryInterfaceTests(unittest.TestCase):
         today = date(2026, 12, 21)
         history = load_demand_history(as_of=today)
         limits = calculate_limits(history)
-        delay_history = pd.read_csv(PACKAGE / "supplier_shipment_history.csv")
+        delay_history = pd.read_csv(PACKAGE / "supplier_supplier_shipment_history.csv")
         supply_profiles = build_supply_profiles(delay_history)
         products = make_products(limits, supply_profiles)
 
@@ -309,7 +309,7 @@ class InventoryInterfaceTests(unittest.TestCase):
         )
 
     def test_supply_profiles_include_signed_empirical_delay_percentiles(self):
-        delay_history = pd.read_csv(LOGIC / "shipment_history.csv")
+        delay_history = pd.read_csv(PACKAGE / "supplier_shipment_history.csv")
         profiles = build_supply_profiles(delay_history)
         aditya = profiles["DIL_RCT_301"]["tiers"]["Primary"]
         self.assertLess(aditya["delay_p10"], 0)
