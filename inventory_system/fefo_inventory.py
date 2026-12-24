@@ -1,3 +1,5 @@
+# Purpose: manage expiry and batch issue. It writes off expired batches, issues stock in First-Expiry-First-Out order and identifies batches approaching expiry.
+
 from datetime import timedelta
 
 

@@ -1,3 +1,5 @@
+# Purpose: build the warehouse and product state dictionaries from the demand-allocation table and supplier profiles.
+
 """Builds the warehouses / products lists from the X/Y limits table + supply profiles."""
 
 

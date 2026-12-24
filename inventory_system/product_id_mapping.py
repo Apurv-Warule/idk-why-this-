@@ -1,3 +1,5 @@
+# Purpose: map the six demand-product IDs to the three product-family IDs available in supplier shipment history, and identify products whose supply profile is borrowed.
+
 """
 The demand CSV is the master: one warehouse per product, IDs like EPX_BASE_101.
 The delay data/model use older IDs (EPX-101, WH-NORTH ...). This file is the ONE place

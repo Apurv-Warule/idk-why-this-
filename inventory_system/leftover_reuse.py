@@ -1,3 +1,5 @@
+# Purpose: track reusable production leftovers by grade. Grade 1 is used before grade 2; grade 3 is not reused by this rule.
+
 def new_bins():
     return {1: 0, 2: 0, 3: 0}          
 

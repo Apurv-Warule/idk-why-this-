@@ -1,3 +1,5 @@
+# Purpose: coordinate one daily inventory run: receive shipments, handle expiry, issue material to the factory, calculate replenishment orders, record inbound orders, and run delay_p10 capacity and delay_p90 availability projections.
+
 from datetime import date, timedelta
 import math
 from pathlib import Path
@@ -6,25 +8,25 @@ import sys
 import pandas as pd
 
 # Keep imports reliable when launched as:
-# python "LOGICAL CODE/daily_loop.py"
+# python "inventory_system/daily_inventory.py"
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(1, str(PROJECT_ROOT))
 
-from helpers import on_hand_kg, incoming_kg, free_space_kg, headroom_kg
-from block1 import reorder_point
-from block2 import order_quantity
-from block3 import factory_request
-from block4 import fefo_issue, write_off_expired
-from block5 import space_check, availability_check
-from block6 import new_bins, use_reuse
-from receiving import receive_due_arrivals
-from spike_allocation import load_demand_history, calculate_limits, check_warehouse_capacity
-from state_builder import make_warehouses, make_products
-from forecast_bridge import build_forecasts
-from supply_profile import build_supply_profiles
-from model_output_v2 import get_delay_predictions
-from demand_model_output_v1 import get_demand_predictions
+from inventory_helpers import on_hand_kg, incoming_kg, free_space_kg, headroom_kg
+from reorder_point import reorder_point
+from order_quantity import order_quantity
+from factory_issue import factory_request
+from fefo_inventory import fefo_issue, write_off_expired
+from warehouse_projection import space_check, availability_check
+from leftover_reuse import new_bins, use_reuse
+from shipment_receiving import receive_due_arrivals
+from demand_allocation import load_demand_history, calculate_limits, check_warehouse_capacity
+from inventory_state import make_warehouses, make_products
+from forecast_builder import build_forecasts
+from supplier_profiles import build_supply_profiles
+from supplier_delay_forecasting import get_delay_predictions
+from demand_forecasting import get_demand_predictions
 
 
 def run_day(today, warehouses, products, bins, factory_need_kg, forecasts):
@@ -192,7 +194,7 @@ def main():
     today = date.today()
 
     # Demand CSV is the master for the six products and their three warehouses.
-    demand_history = load_demand_history(as_of=today)
+    demand_history = load_demand_history(path=PROJECT_ROOT / "inventory_system" / "weekly_demand_history.csv", as_of=today)
     limits = calculate_limits(demand_history)
     print("=== X/Y allocation by warehouse (kg) ===")
     print(check_warehouse_capacity(limits).round(1).to_string(index=False), "\n")
@@ -209,7 +211,7 @@ def main():
             "Demand forecasts use baseline X and do not predict spikes.\n"
         )
 
-    delay_csv = PROJECT_ROOT / "data_v2.csv"
+    delay_csv = PROJECT_ROOT / "inventory_system" / "shipment_history.csv"
     if not delay_csv.exists():
         raise FileNotFoundError(f"Supplier delay history not found: {delay_csv}")
     supply_profiles = build_supply_profiles(pd.read_csv(delay_csv))

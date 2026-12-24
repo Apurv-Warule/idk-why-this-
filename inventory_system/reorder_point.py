@@ -1,3 +1,5 @@
+# Purpose: calculate when a product should be reordered and how much normal safety stock is needed. Inputs are daily demand, demand variability, expected lead time and lead-time variability. Output is the reorder point and safety-stock quantity.
+
 import math
 
 

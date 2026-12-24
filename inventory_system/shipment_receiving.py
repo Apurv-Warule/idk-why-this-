@@ -1,3 +1,5 @@
+# Purpose: record a physical shipment arrival and move a validated inbound order into FEFO batches exactly once. Forecast dates alone do not prove that goods have arrived.
+
 """Receive physically arrived inbound purchase orders into usable FEFO batches."""
 from datetime import date, datetime
 

@@ -1,3 +1,5 @@
+# Purpose: provide shared stock and warehouse calculations, including on-hand quantity, inbound quantity, warehouse product selection, free physical space and unallocated headroom.
+
 """
 Shared helpers + the NAMES used everywhere in the project.
 

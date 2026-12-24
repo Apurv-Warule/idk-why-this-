@@ -1,3 +1,5 @@
+# Purpose: build supplier-tier profiles from shipment history, including typical order facts and signed empirical delay_p10 and delay_p90 values.
+
 """Per-part supply facts taken from the shipment history.
 
 Delay percentiles are empirical quantiles of signed delay_days for the selected
@@ -5,7 +7,7 @@ supplier and tier. Negative values mean early delivery; positive values mean
 late delivery. These are historical planning estimates, not guarantees.
 """
 import pandas as pd
-from id_alignment import PART_ID_MAP, BORROWED_PARTS
+from product_id_mapping import PART_ID_MAP, BORROWED_PARTS
 
 
 def build_supply_profiles(delay_df, part_id_map=PART_ID_MAP):

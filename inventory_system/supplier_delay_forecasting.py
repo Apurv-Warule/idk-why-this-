@@ -1,3 +1,5 @@
+# Purpose: load the saved supplier-delay model, validate its scikit-learn version and input schema, and return its central signed delay prediction plus the reorder lead-time adjustment.
+
 """Supplier-delay prediction adapter for delay_model_v2.joblib.
 
 The saved pipeline was serialized with scikit-learn 1.9.1. Loading it under a
@@ -9,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "delay_model_v2.joblib"
+MODEL_PATH = BASE_DIR / "supplier_delay_model.joblib"
 REQUIRED_SKLEARN_VERSION = "1.9.1"
 _MODEL = None
 
@@ -22,7 +24,7 @@ def _load_model():
     if not MODEL_PATH.exists():
         raise FileNotFoundError(
             f"Delay model not found at {MODEL_PATH}. "
-            "Add delay_model_v2.joblib to the repository root."
+            "Add inventory_system/supplier_delay_model.joblib to the project."
         )
 
     try:

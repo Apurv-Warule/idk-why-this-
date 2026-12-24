@@ -1,3 +1,5 @@
+# Purpose: calculate a replenishment quantity for one product. It applies reorder targets, MOQ, pack size, X+Y allocation, shared warehouse space, shelf-life usefulness and permitted warehouse headroom. Output is the order quantity and an explanation.
+
 import math
 
 

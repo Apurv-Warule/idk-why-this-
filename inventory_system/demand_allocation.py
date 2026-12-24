@@ -1,3 +1,5 @@
+# Purpose: load completed weekly demand history, calculate each product's baseline X and spike allowance Y, and check the resulting allocation against each warehouse's capacity.
+
 """Build six-product X/Y planning limits from the master demand history.
 
 X_kg: mean weekly baseline demand for the product.
@@ -9,8 +11,8 @@ from pathlib import Path
 import pandas as pd
 
 
-ROOT_DIR = Path(__file__).resolve().parents[1]
-DEFAULT_DEMAND_CSV = ROOT_DIR / "weekly_chemical_demand_spikes.csv"
+INVENTORY_DIR = Path(__file__).resolve().parent
+DEFAULT_DEMAND_CSV = INVENTORY_DIR / "weekly_demand_history.csv"
 
 REQUIRED_COLUMNS = {
     "week_start",

@@ -1,6 +1,8 @@
+# Purpose: project shared warehouse capacity and product availability. The date derived from delay_p10 is used for the occupancy scenario; the date derived from delay_p90 is used for the late-delivery availability scenario. Actual receipt dates override both.
+
 from datetime import date, datetime, timedelta
 
-from helpers import products_in, on_hand_kg
+from inventory_helpers import products_in, on_hand_kg
 
 
 def _as_date(value):

@@ -1,3 +1,5 @@
+# Purpose: combine demand forecasts and supplier-delay profiles into the per-product forecast dictionary used by the daily inventory process. Signed delay_p10 and delay_p90 values remain distinct from their derived arrival lead times.
+
 """
 Combines demand forecasts and supplier-delay estimates.
 
@@ -7,7 +9,7 @@ the expected lead time. Fractional and negative delay values are preserved.
 """
 import math
 import pandas as pd
-from id_alignment import UNKNOWN_WAREHOUSE
+from product_id_mapping import UNKNOWN_WAREHOUSE
 
 
 def build_forecasts(today, products, limits, demand_predictions_df,

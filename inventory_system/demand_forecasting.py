@@ -1,3 +1,5 @@
+# Purpose: load the optional demand model and produce weekly product-demand estimates. If the model artifact is absent, it explicitly uses weekly baseline X as a fallback.
+
 """Demand forecast adapter.
 
 Uses demand_model_v1.joblib when the trained artifact is present. If it is absent,
@@ -10,7 +12,7 @@ import pandas as pd
 
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "demand_model_v1.joblib"
+MODEL_PATH = BASE_DIR / "demand_forecaster.joblib"
 _MODEL = None
 _MODEL_CHECKED = False
 
