@@ -40,7 +40,7 @@ def load_demand_history(path=None, as_of=None):
     if not csv_path.exists():
         raise FileNotFoundError(
             f"Demand history CSV not found: {csv_path}. "
-            "Expected weekly_chemical_demand_spikes.csv."
+            "Expected inventory_system/weekly_demand_history.csv."
         )
 
     df = pd.read_csv(csv_path)
