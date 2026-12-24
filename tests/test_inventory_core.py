@@ -140,7 +140,7 @@ class InventoryInterfaceTests(unittest.TestCase):
         today = date(2026, 12, 21)
         history = load_demand_history(as_of=today)
         limits = calculate_limits(history)
-        delay_history = pd.read_csv(PACKAGE / "supplier_supplier_shipment_history.csv")
+        delay_history = pd.read_csv(PACKAGE / "supplier_shipment_history.csv")
         supply_profiles = build_supply_profiles(delay_history)
         products = make_products(limits, supply_profiles)
 
